@@ -367,6 +367,14 @@ Si falla Bubblewrap, **no hay fallback a ejecutar Pi fuera del sandbox**.
 `PI_OFFLINE` solo reduce actividad automática de Pi: el bloqueo real de red viene
 del namespace de red.
 
+Cuando stdin y stdout son terminales, el launcher permanece como intermediario
+con un pseudoterminal (PTY) propio para el sandbox. Transmite entrada/salida y
+propaga los cambios de filas/columnas, de modo que Pi se adapta al redimensionar
+la ventana sin compartir la terminal de control del shell del host. Al salir,
+restaura el modo de la terminal y devuelve el código de salida del proceso
+(128 + señal si terminó por una señal). Con pipes o redirecciones se mantiene
+la ejecución directa, sin PTY ni mezcla adicional de stdout/stderr.
+
 ## Límites importantes
 
 - **`--network` NO es una allowlist del proveedor.** Permite Internet, LAN,
@@ -387,9 +395,11 @@ del namespace de red.
 - El kernel y los binarios del sistema siguen siendo compartidos. No es una VM,
   no hay perfil seccomp adicional ni cuotas de CPU/RAM/disco; un proceso hostil
   todavía puede agotar recursos o explotar vulnerabilidades del kernel.
-- La terminal y stdin/stdout siguen conectados al host. La sesión separada reduce
-  riesgos clásicos de inyección de terminal, pero no filtra secuencias de escape,
-  portapapeles OSC ni contenido malicioso mostrado por la aplicación.
+- La entrada/salida sigue conectada al host (mediante un PTY propio en modo
+  interactivo). La sesión separada reduce riesgos clásicos de inyección de
+  terminal, pero no filtra secuencias de escape, portapapeles OSC ni contenido
+  malicioso mostrado por la aplicación. En modo interactivo stdout y stderr
+  comparten el PTY.
 - La configuración/extensiones del proyecto y el estado privado pueden ejecutar
   código **dentro** del sandbox y persistir entre sesiones. No ejecutes ese estado
   ni los scripts producidos por el agente fuera del sandbox sin revisarlos.

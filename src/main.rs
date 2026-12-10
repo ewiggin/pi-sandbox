@@ -6,6 +6,7 @@ mod diagnostics;
 mod ignores;
 mod sandbox;
 mod state;
+mod terminal;
 
 use std::error::Error;
 

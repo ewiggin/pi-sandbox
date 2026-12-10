@@ -213,13 +213,13 @@ pub fn run(options: Options) -> Result<()> {
         &patterns,
         options.auth_profile.as_deref(),
     )?;
+    let interactive = crate::terminal::interactive();
     let mut command = Command::new(&bwrap);
     command.env_clear().env("PATH", "/usr/bin:/bin").args([
         "--unshare-all",
         "--unshare-user",
         "--disable-userns",
         "--die-with-parent",
-        "--new-session",
         "--cap-drop",
         "ALL",
         "--hostname",
@@ -229,6 +229,11 @@ pub fn run(options: Options) -> Result<()> {
         "/usr",
         "/usr",
     ]);
+    // The PTY relay creates a separate session with its own controlling TTY.
+    // A second setsid inside Bubblewrap would detach that controlling TTY.
+    if !interactive {
+        command.arg("--new-session");
+    }
     if options.network {
         command.arg("--share-net");
     }
@@ -332,8 +337,12 @@ pub fn run(options: Options) -> Result<()> {
         );
     }
     close_extra_fds()?;
-    // Replace the launcher: no supervising runtime, signal forwarding or leaked
-    // child pipes needed. There is deliberately no unsandboxed fallback.
+    if interactive {
+        let code = crate::terminal::run(&mut command)?;
+        // run has already restored the host terminal and reaped the child.
+        std::process::exit(code);
+    }
+    // Noninteractive commands still replace the launcher. No unsandboxed fallback.
     Err(path_error("execute Bubblewrap", &bwrap, command.exec()))
 }
 

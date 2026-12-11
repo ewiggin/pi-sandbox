@@ -1,105 +1,231 @@
-# Pi aislado con Bubblewrap
+# pi-sandbox
 
-Launcher **escrito en Rust** para ejecutar la distribución autónoma de Pi en un
-filesystem mínimo en Linux. Un único binario, sin Python ni runtime de Rust en el
-equipo receptor. El launcher no instala dependencias ni modifica tu configuración
-de escritorio. El aislamiento lo aplica Bubblewrap al proceso de Pi y a todos sus
-descendientes, no un prompt o una extensión. Docker queda para otra versión.
+[English](README.md) | [Castellano](README.es.md)
 
-## Instalación
+A Rust launcher that runs standalone [Pi](https://github.com/badlogic/pi-mono) inside a minimal Linux filesystem using Bubblewrap. Isolation applies to Pi and all its child processes, rather than relying on prompts or extensions.
 
-Instala la última release para **Linux x86_64** con:
+The selected project is writable, the sandbox has its own persistent home directory, and networking is disabled by default. The launcher does not install dependencies, import host credentials, or change desktop configuration. If isolation fails, Pi is **not** run outside the sandbox.
+
+## Installation
+
+Install the latest **Linux x86_64** release:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ewiggin/pi-sandbox/main/install.sh | sh
 ```
 
-El instalador descarga el binario, verifica su SHA-256 y lo instala en
-`~/.local/bin/pi-sandbox`, sin `sudo`, Rust ni Python. Después comprueba Pi y
-Bubblewrap; si faltan, muestra cómo instalarlos, pero no los instala por ti.
-Necesita `curl`, `sha256sum` y las herramientas básicas del sistema.
+The installer downloads the binary, verifies its SHA-256 checksum, and installs it at `~/.local/bin/pi-sandbox`. It requires `curl`, `sha256sum`, and standard system utilities; no `sudo`, Rust, or Python is needed. It reports missing Pi or Bubblewrap dependencies without installing them.
 
-Si `~/.local/bin` no está en tu `PATH`, añade esto a tu sesión (y al archivo de
-inicio de tu shell si quieres conservarlo):
+If necessary, add the installation directory to your shell's `PATH`:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
 pi-sandbox --check
 ```
 
-Para actualizar, repite el comando de instalación. Se sustituye el ejecutable
-atómicamente y se conservan los logins y sesiones. Para una versión concreta o
-un directorio distinto, puedes pasar variables al instalador:
+Run the installation command again to update. The executable is replaced atomically; credentials and sessions are preserved. To select a version or installation directory:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ewiggin/pi-sandbox/main/install.sh |
-  PI_SANDBOX_VERSION=v0.1.0 PI_SANDBOX_INSTALL_DIR="$HOME/.local/bin" sh
+  PI_SANDBOX_VERSION=v0.1.1 PI_SANDBOX_INSTALL_DIR="$HOME/.local/bin" sh
 ```
 
-El comando ejecuta código del repositorio: úsalo solo si confías en él. Puedes
-[revisar install.sh](https://github.com/ewiggin/pi-sandbox/blob/main/install.sh)
-antes de ejecutarlo. El checksum detecta corrupción, pero no sustituye una firma.
-La instalación requiere una release publicada con el binario y su checksum.
+This executes code from the repository. [Review the installer](install.sh) before running it if needed. Checksums detect corruption but do not replace signatures or a trusted download source.
 
-## Requisitos de ejecución
+## Requirements
 
-- Linux con namespaces de usuario habilitados.
-- `bubblewrap` con soporte para namespaces de usuario y `--disable-userns`.
-- Pi autónomo instalado y disponible en `PATH` (la instalación actual con mise
-  funciona). El wrapper npm todavía no está soportado.
-- Herramientas del sistema en `/usr`; no se montan tus runtimes privados de mise,
-  pyenv, npm, etc. Los proyectos que los necesiten requerirán añadirlos de forma
-  deliberada o usar posteriormente una imagen Docker.
+- Linux with user namespaces enabled.
+- Bubblewrap with user namespace support and `--disable-userns`.
+- The standalone ELF distribution of Pi, available in `PATH` or selected with `--pi-dir`. The npm wrapper is not supported.
+- Project tools available under `/usr`. Private mise, pyenv, npm, or similar runtime installations are not mounted.
 
-En Arch, si falta Bubblewrap: `sudo pacman -S bubblewrap`.
+On Arch Linux, install Bubblewrap with `sudo pacman -S bubblewrap`.
 
-El launcher comprueba **Pi y Bubblewrap automáticamente antes de abrir el proyecto
-o crear estado**. Si faltan ambos, muestra los dos errores y cómo instalarlos;
-no instala nada automáticamente ni ejecuta Pi fuera del sandbox.
+Dependencies are checked before opening the project or creating state:
 
-También puedes comprobarlos sin iniciar el sandbox:
-
-```bash
+```sh
 pi-sandbox --check
-pi-sandbox --check --pi-dir /ruta/a/distribucion/pi
+pi-sandbox --check --pi-dir /path/to/pi-distribution
 ```
 
-Devuelve código `0` si encuentra los dos ejecutables y Pi tiene formato ELF
-(distribución autónoma), o `1` si falta alguno/no es válido. Muestra sus rutas.
-La comprobación no ejecuta Pi ni Bubblewrap: no certifica sus versiones, integridad
-o funcionamiento; los permisos de namespaces y la compatibilidad de Bubblewrap
-se comprueban al iniciar el aislamiento. `--help` y `--version` del launcher no
-necesitan estas dependencias.
+The check prints executable paths and returns `0` when Bubblewrap is found and Pi is an ELF executable, or `1` for missing or invalid dependencies. It does not execute either program or verify versions, integrity, or namespace permissions. Namespace and Bubblewrap compatibility are checked when starting the sandbox. The launcher's `--help` and `--version` do not require these dependencies.
 
-## Compilar e instalar
+## Usage
 
-Solo el equipo que compila necesita Rust/Cargo 1.85+ y un linker C. Las dependencias
-Rust quedan fijadas en `Cargo.lock` y se incorporan al binario; no se descargan al
-ejecutarlo.
+```sh
+# Offline smoke test, without credentials
+pi-sandbox --project /path/to/project -- --version
+
+# Interactive Pi with network access
+pi-sandbox --project /path/to/project --network
+
+# Authenticate without opening a browser from the sandbox
+pi-sandbox --project /path/to/project --network -- auth login openai-codex --no-browser
+
+# Pass Pi arguments after --
+pi-sandbox --project /path/to/project --network -- --model openai-codex/gpt-5.4
+
+# Inspect the environment without starting Pi
+pi-sandbox --project /path/to/project --exec /bin/bash --noprofile --norc
+```
+
+The current directory is used when `--project` is omitted. The project is always mounted at `/workspace`. Choose a model available to your account, or use `/model` inside Pi. Authentication is also available through `/login`; paste OAuth codes or callback URLs manually when prompted.
+
+Use `--pi-dir /path/to/directory-containing-pi` to select another standalone distribution. Update Pi from the host: its installation is read-only inside the sandbox.
+
+### Shared authentication profiles
+
+Use the same `--auth-profile NAME` across projects to reuse a login:
+
+```sh
+pi-sandbox --project ~/code/project-a --auth-profile personal --network
+# Inside Pi: /login
+
+pi-sandbox --project ~/code/project-b --auth-profile personal --network
+
+# Separate profile for another account
+pi-sandbox --project ~/code/work --auth-profile work --network
+```
+
+Authentication can also run without an interactive agent session:
+
+```sh
+pi-sandbox --auth-profile personal --network -- auth login openai-codex --no-browser
+```
+
+Only a dedicated credentials directory (`auth.json` and its locks) is shared. Agents can also create files there. Home directories, history, settings, extensions, and skills remain separate by project, exclusion rules, and profile. Changing exclusions keeps the profile's login but selects a separate home and history.
+
+Profiles are stored at:
+
+```text
+~/.local/state/pi-sandbox/auth-profiles/<name>/auth.json
+```
+
+`--state-root` also changes this location. Names must contain 1–64 ASCII letters, digits, dots, hyphens, or underscores, starting with a letter or digit. New profiles start empty; existing host or project credentials are not imported.
+
+**A shared profile is a trust boundary:** every agent using it can read, modify, or delete its credentials. Do not share profiles with untrusted repositories. Logging out or revoking credentials affects every project using that profile. Use dedicated accounts or keys with appropriate limits.
+
+Without `--auth-profile`, credentials remain private to each project and exclusion-rule set. Shared profiles do not overwrite those private logins or histories.
+
+### Excluding paths
+
+The entire project directory is included by default. `--project` selects one base directory; it does not add multiple projects. Rules from `.pi-sandboxignore` and every `--ignore` argument are combined:
+
+```sh
+pi-sandbox --ignore .env --ignore secrets/ --network
+pi-sandbox --project /path/to/project --ignore '*.pem' --network
+```
+
+Example `.pi-sandboxignore`:
+
+```text
+# Names matched at any depth
+.env
+secrets/
+*.pem
+
+# Paths relative to the project root
+config/private.json
+src/**/*.key
+```
+
+- Blank lines and lines starting with `#` are ignored; leading and trailing whitespace is trimmed. `.gitignore` is not read.
+- Patterns without `/` match names at any depth. A trailing `/` matches directories only.
+- Patterns containing `/` are relative to the project root. `*`, `?`, and `[abc]` match within a path component; `**` as a component matches zero or more levels.
+- Quote command-line globs to prevent shell expansion.
+- Negation (`!`), absolute paths, `..` components, and full gitignore syntax are not supported. Invalid rules prevent startup.
+
+**Exclusions are enforced with protective mounts**, not instructions to Pi. Allowed paths remain directly writable on the host. Matching files are covered with inaccessible-content replacements, and matching directory trees with inaccessible, read-only replacements. Names may still appear in listings, but original contents cannot be read or written. Hardlink aliases inside the project are protected too, including aliases of files in excluded directories.
+
+Important behavior:
+
+- Matches are calculated **at startup**, not continuously. Unmatched patterns do not reserve future paths. Do not add or move secrets, or rearrange the host tree, while the sandbox is running; restart it to recalculate protection. Copies, backups, renamed copies, and Git history are not automatically protected.
+- Symlinks are not followed during matching. A rule that excludes or may traverse a symlink prevents startup; exclude its real target or parent directory instead. Recursive patterns may reject symlinks conservatively.
+- Protected paths are mount points and cannot be removed or replaced from the sandbox; their containing directories cannot be removed either. Allowed files retain normal save behavior.
+- The tree, including excluded directories, is scanned for hardlink aliases. Unreadable trees fail closed, and large trees can take longer to start. With exclusions enabled, entry names must be UTF-8; the project root path itself may contain non-UTF-8 bytes.
+- Changing rules selects separate state to avoid exposing history that may contain newly excluded data. Without a shared authentication profile, that rule set requires its own login. Restoring previous rules reuses the corresponding previous state. Exclusions do not erase host data or revoke credentials.
+
+### State and credentials
+
+Host `~/.pi`, sessions, extensions, skills, tokens, and keys are not copied into the sandbox. Without a shared profile, persistent state is isolated by **absolute project path and exclusion rules**:
+
+```text
+~/.local/state/pi-sandbox/<identity-sha256>/home/
+```
+
+This directory appears as `/home/sandbox`; Pi uses `~/.pi/agent`. Runs with the same identity share state; different projects do not. Moving a project changes its identity.
+
+To reset state, remove its directory **from the host with all associated sessions stopped**. Use `--state-root` to change the storage location; it cannot be inside the project or contain it.
+
+Pass an API key explicitly without putting it in command-line arguments (Bash):
 
 ```bash
+read -rs -p 'API key: ' OPENAI_API_KEY; echo
+export OPENAI_API_KEY
+pi-sandbox --project /path/to/project --network --env OPENAI_API_KEY
+unset OPENAI_API_KEY
+```
+
+**Passed variables and credentials stored inside the sandbox are accessible to agents.** The launcher protects the host; it does not hide Pi's own credentials from Pi. Use dedicated, limited credentials. Treat `--env NAME` as an explicit grant and avoid forwarding sensitive configuration indiscriminately.
+
+## Isolation model
+
+| Resource | Access |
+| --- | --- |
+| Selected project | Read/write, except excluded paths |
+| Private home for the project and profile | Persistent read/write |
+| Shared credentials | Only with explicit `--auth-profile NAME` |
+| Private `/tmp` and `/run` | Ephemeral |
+| `/usr`, compatibility `/bin`/`lib` paths, Pi installation | Read-only |
+| System certificates and minimal configuration | Read-only |
+| Real home, other projects, full `/etc`, `/sys` | Not mounted |
+| Host SSH agent, D-Bus, Wayland/X11, Docker socket | Not mounted by the launcher |
+| Host environment and extra file descriptors | Not inherited, except explicitly passed variables |
+| Host processes | Hidden by a PID namespace and private `/proc` |
+| Network | Disabled by default; `--network` shares the host network |
+
+Capabilities are dropped, nested user namespaces are disabled, the terminal session is separated, and the sandbox terminates if its parent process disappears. There is no fallback to unsandboxed execution. `PI_OFFLINE` only reduces Pi's automatic activity; actual network isolation comes from the network namespace.
+
+When both stdin and stdout are terminals, a dedicated pseudoterminal (PTY) relays input/output and window-size changes without sharing the host shell's controlling terminal. Terminal mode is restored on exit, and the process exit code is returned (`128 + signal` for signal termination). With pipes or redirection, execution is direct, without an added PTY or additional stdout/stderr merging.
+
+### Security limitations
+
+- **`--network` is not a provider allowlist.** It permits Internet, LAN, localhost, and abstract Unix sockets in the host network namespace. An agent can exfiltrate visible data or access unauthenticated local services. Setting `HTTP_PROXY` alone does not enforce proxy use.
+- Remote providers require network access. Offline mode is suitable for local inspection and tests.
+- Agents can modify or delete all non-excluded project paths, including `.git`. Use backups, commits, or disposable worktrees. Hidden files, `.env`, keys, and backups are visible unless excluded.
+- Select a narrow project directory. Avoid host sockets, hardlinks to external files, and sensitive submounts: a bind mount does not sanitize its contents. Symlinks to unmounted external paths do not provide an escape, but hardlinks already refer to the same file.
+- The host kernel and system binaries are shared. This is not a VM; there is no additional seccomp profile or CPU, memory, or disk quota. Hostile processes may exhaust resources or exploit kernel vulnerabilities.
+- Terminal output is not filtered for escape sequences, OSC clipboard operations, or malicious content. In interactive mode, stdout and stderr share the PTY.
+- Project configuration, extensions, and private state can execute code inside the sandbox and persist between sessions. Review generated scripts and state before running them outside it.
+
+### Keep the launcher outside exposed projects
+
+An agent working on this repository can modify its source, scripts, tests, and generated binaries. Building or executing a modified copy on the host can compromise the host. Install a reviewed binary outside projects exposed to agents, and do not reuse an agent-modifiable launcher without reviewing it:
+
+```sh
+install -Dm755 target/release/pi-sandbox "$HOME/.local/bin/pi-sandbox"
+cd /path/to/project
+pi-sandbox --network
+```
+
+## Building from source
+
+Building requires Rust/Cargo 1.85+ and a C linker. Rust dependencies are pinned in `Cargo.lock` and compiled into the binary; they are not downloaded at runtime. Target machines do not need Rust or Python.
+
+```sh
 cargo build --release --locked
 ./target/release/pi-sandbox --help
-
-# Opcional: instalar fuera de los proyectos accesibles al agente
 install -Dm755 target/release/pi-sandbox "$HOME/.local/bin/pi-sandbox"
 ```
 
-El build normal usa la libc del equipo compilador; para distribuir entre distros
-con distintas versiones de glibc, usa el build estático de abajo. No hace falta
-instalar Rust/Cargo ni Python en el equipo receptor.
+A normal build uses the build host's libc. To create a static musl package with a rustup-managed toolchain:
 
-### Binario estático distribuible (musl)
-
-Con una toolchain gestionada por rustup, prepara el target de tu arquitectura:
-
-```bash
+```sh
 rustup target add x86_64-unknown-linux-musl
 ./scripts/build-release.sh
 ```
 
-El target también puede venir con la toolchain de tu distribución. Se ha probado
-el build musl x86_64 en esta máquina. El script crea:
+The script produces:
 
 ```text
 dist/pi-sandbox-x86_64-unknown-linux-musl/pi-sandbox
@@ -107,350 +233,42 @@ dist/pi-sandbox-x86_64-unknown-linux-musl.tar.gz
 dist/pi-sandbox-x86_64-unknown-linux-musl.tar.gz.sha256
 ```
 
-Para ARM64 se selecciona `aarch64-unknown-linux-musl` en un host ARM64. Puedes
-establecer `TARGET` explícitamente; la compilación cruzada requiere además el
-linker/target apropiado. El binario es específico de Linux y de su arquitectura,
-no universal. Aunque el launcher sea estático, **Bubblewrap, Pi y las herramientas
-del sistema siguen siendo dependencias externas**.
+On ARM64 hosts, the default target is `aarch64-unknown-linux-musl`. Set `TARGET` to override it; cross-compilation also requires the appropriate linker and target. Binaries are specific to Linux and their architecture. **Bubblewrap, Pi, and system tools remain external dependencies**, even with a static launcher.
 
-Para verificar y extraer el paquete recibido:
+Verify and extract a package with:
 
-```bash
+```sh
 sha256sum -c pi-sandbox-x86_64-unknown-linux-musl.tar.gz.sha256
 tar -xzf pi-sandbox-x86_64-unknown-linux-musl.tar.gz
 ./pi-sandbox-x86_64-unknown-linux-musl/pi-sandbox --help
 ```
 
-El checksum detecta alteraciones accidentales; no sustituye una firma ni una
-fuente de distribución de confianza. No extraigas un paquete sobre un binario
-que esté ejecutándose; instala actualizaciones con las sesiones detenidas.
+Stop sessions before manually replacing binaries; do not extract a package over a running executable.
 
-### Publicación automática en GitHub
+### GitHub releases
 
-El workflow `.github/workflows/release.yml` se ejecuta al subir **cualquier tag**.
-Compila en Ubuntu el binario estático Linux x86_64 y crea una GitHub Release con:
+[The release workflow](.github/workflows/release.yml) runs on tag pushes and publishes a static Linux x86_64 executable, its SHA-256 checksum, and a tarball with its checksum. It checks formatting, Clippy, unit tests, offline installer tests, static linking, basic startup, missing-dependency diagnostics, and checksums. Full integration tests require a host with Pi and working user namespaces.
 
-- `pi-sandbox-linux-x86_64`: ejecutable suelto.
-- `pi-sandbox-linux-x86_64.sha256`: checksum del ejecutable.
-- `pi-sandbox-x86_64-unknown-linux-musl.tar.gz`: binario y README.
-- `pi-sandbox-x86_64-unknown-linux-musl.tar.gz.sha256`: checksum del paquete.
+To use the standalone release executable:
 
-Antes de publicar comprueba formato, Clippy, pruebas unitarias, pruebas offline
-del instalador, enlace estático, arranque básico, diagnóstico de dependencias
-ausentes y checksums. Las pruebas de
-integración completas necesitan Pi y namespaces de usuario y se ejecutan localmente
-como se indica más abajo; el workflow no instala ni ejecuta Pi fuera del sandbox.
-
-Cuando el repositorio esté en GitHub, con Actions habilitado:
-
-```bash
-# Actualiza antes Cargo.toml/Cargo.lock si cambia la versión del launcher.
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-No necesita un PAT ni secretos adicionales: utiliza `GITHUB_TOKEN`, con permiso
-`contents: write` solo en el job de publicación. Las políticas de la organización
-pueden restringirlo. Reejecutar el workflow actualiza los assets de la misma release.
-Solo publica x86_64 por ahora; no se generan binarios ARM64 en este workflow.
-
-Para usar el ejecutable suelto descargado, verifica su checksum y dale permisos:
-
-```bash
+```sh
 sha256sum -c pi-sandbox-linux-x86_64.sha256
 chmod +x pi-sandbox-linux-x86_64
 ./pi-sandbox-linux-x86_64 --check
 ```
 
-## Uso
+## Tests
 
-Después de instalar el binario en `PATH` (o usando su ruta completa):
-
-```bash
-# Prueba sin red ni credenciales
-pi-sandbox --project /ruta/al/proyecto -- --version
-
-# Pi interactivo con acceso a Internet y autenticación propia
-pi-sandbox --project /ruta/al/proyecto --network
-
-# Autenticación independiente, sin abrir un navegador desde el sandbox
-pi-sandbox --project /ruta/al/proyecto --network -- auth login openai-codex --no-browser
-
-# Selección de modelo u otros argumentos de Pi después de --
-pi-sandbox --project /ruta/al/proyecto --network -- --model openai-codex/gpt-5.4
-
-# Inspección manual del mismo entorno, sin arrancar Pi
-pi-sandbox --project /ruta/al/proyecto --exec /bin/bash --noprofile --norc
-```
-
-Sin `--project` se usa el directorio actual. Dentro siempre se llama `/workspace`.
-El modelo del ejemplo debe estar disponible en tu cuenta; puedes elegirlo con
-`/model`. También puedes iniciar Pi y usar `/login` dentro. Si un OAuth necesita
-callback, pega manualmente el código/URL cuando Pi lo pida.
-
-### Compartir el login entre proyectos
-
-Usa **el mismo `--auth-profile NOMBRE`** en distintos proyectos para iniciar sesión
-una sola vez y reutilizar las credenciales:
-
-```bash
-# Primer uso: inicia sesión dentro del sandbox
-pi-sandbox --project ~/c/proyecto-a --auth-profile personal --network
-# Dentro de Pi: /login
-
-# Otro proyecto, mismo login
-pi-sandbox --project ~/c/proyecto-b --auth-profile personal --network
-
-# Perfil independiente para otra cuenta
-pi-sandbox --project ~/c/trabajo --auth-profile trabajo --network
-```
-
-También puedes autenticarte sin abrir una sesión de agente:
-
-```bash
-pi-sandbox --auth-profile personal --network -- auth login openai-codex --no-browser
-```
-
-Se comparte un directorio dedicado a credenciales (`auth.json` y sus bloqueos).
-Los agentes también pueden añadir archivos a ese directorio compartido. El HOME,
-los historiales, la configuración, las extensiones y las skills continúan separados
-por proyecto, reglas de exclusión y perfil. Cambiar las exclusiones mantiene el
-login del perfil, pero utiliza un HOME/historial diferente.
-
-Los perfiles viven en:
-
-```text
-~/.local/state/pi-sandbox/auth-profiles/<nombre>/auth.json
-```
-
-`--state-root` cambia también la ubicación de estos perfiles. Los nombres admiten
-1–64 caracteres ASCII: letras, números, puntos, guiones y guiones bajos, empezando
-por letra o número. Se crea un perfil vacío si no existe; no se importan claves del
-HOME real ni de los entornos privados anteriores. El primer login del perfil es
-independiente de los logins que ya tuvieras en cada proyecto.
-
-**Seguridad:** todos los agentes que usen el mismo perfil pueden leer, cambiar o
-borrar sus credenciales. El perfil es un dominio de confianza: no lo compartas con
-repositorios no confiables. Cerrar sesión o revocar credenciales afecta a todos los
-proyectos del perfil. Mantén cuentas/claves dedicadas y con límites.
-
-Sin `--auth-profile`, el comportamiento anterior no cambia: credenciales privadas
-por proyecto y exclusiones, sin acceso a los perfiles compartidos. Tampoco se
-sobrescriben sus logins o historiales al probar un perfil compartido. La lectura,
-escritura y el bloqueo compartido de credenciales se han probado con Pi 1.5.2.
-
-### Excluir rutas
-
-Por defecto se incluye toda la carpeta actual. `--project` cambia esa carpeta
-base; **no acumula proyectos**. Dentro de ella se suman las reglas de
-`.pi-sandboxignore` y todos los `--ignore`:
-
-```bash
-# Carpeta actual, salvo las exclusiones del archivo y estas dos adicionales
-pi-sandbox --ignore .env --ignore secrets/ --network
-
-# Otra carpeta base: se lee /ruta/al/proyecto/.pi-sandboxignore
-pi-sandbox --project /ruta/al/proyecto --ignore '*.pem' --network
-```
-
-Ejemplo de `.pi-sandboxignore` (una regla por línea):
-
-```text
-# Nombres excluidos a cualquier profundidad
-.env
-secrets/
-*.pem
-
-# Rutas relativas a la raíz del proyecto
-config/private.json
-src/**/*.key
-```
-
-- Se ignoran líneas vacías y comentarios que empiezan por `#`. Se recortan
-  espacios de principio y final. No se interpreta `.gitignore`.
-- Un patrón sin `/` se aplica al nombre en cualquier profundidad. `secrets/`
-  excluye directorios llamados `secrets`, pero no archivos con ese nombre.
-- Con `/`, la ruta parte de la raíz del proyecto. `*`, `?` y `[abc]` afectan
-  a un componente; `**` como componente permite cero o más niveles.
-  Por ejemplo, `src/*.pem` no incluye `src/deep/key.pem`; `src/**/*.pem`, sí.
-- Pon los globs entre comillas al usar `--ignore` para que no los expanda tu shell.
-- No hay negaciones `!`, rutas absolutas, componentes `..`, ni sintaxis completa
-  de gitignore. Una regla inválida impide arrancar, en lugar de ignorarse.
-
-**Las exclusiones son montajes de protección**, no una recomendación a Pi.
-Se conserva el bind RW del proyecto para que las ediciones, archivos nuevos y
-renombrados de las rutas permitidas sigan escribiéndose directamente en el host.
-Sobre las coincidencias se montan sustitutos: archivos sin contenido accesible y
-árboles privados inaccesibles y de solo lectura. **Los nombres pueden seguir
-apareciendo** en listados, pero su contenido original no puede leerse ni escribirse.
-Los hardlinks dentro del proyecto que apuntan a un archivo excluido se protegen
-igualmente, incluso si ese archivo está dentro de un directorio excluido.
-
-Limitaciones de esta primera implementación:
-
-- Las coincidencias se calculan **al arrancar**, no continuamente. Los patrones
-  sin coincidencias no reservan rutas futuras. No añadas/muevas secretos ni
-  cambies el árbol desde el host mientras Pi esté ejecutándose: reinicia el
-  sandbox para recalcular la protección. Un patrón no protege copias con otros
-  nombres, backups, contenido previamente guardado en otros archivos o en Git.
-- No se siguen symlinks al buscar coincidencias. Una regla que excluye un symlink
-  o puede atravesarlo hace fallar el arranque: excluye su destino real o el
-  directorio padre. Los patrones recursivos pueden rechazar symlinks de forma
-  conservadora. No se monta a ciegas sobre el destino de un enlace.
-- Las rutas protegidas son puntos de montaje: no podrás borrarlas/reemplazarlas
-  ni eliminar un directorio que las contenga desde el sandbox. Los archivos
-  permitidos no están montados individualmente y mantienen sus guardados normales.
-- Se recorre el árbol, también los directorios excluidos, para detectar aliases
-  por hardlink. Un árbol sin permisos de lectura falla de forma cerrada; los
-  repositorios grandes pueden tardar más en arrancar. Con exclusiones activas,
-  los nombres de entradas deben ser UTF-8; si no lo son, el arranque falla en vez
-  de dejar un posible secreto sin proteger. La ruta base sí admite bytes no UTF-8.
-- Cambiar las reglas crea un HOME/estado independiente para no revelar sesiones
-  previas que pudieron leer datos ahora excluidos. Sin `--auth-profile`, tendrás
-  que iniciar sesión de nuevo con esa combinación de reglas. Si eliges un perfil
-  compartido, conserva su login explícitamente, pero no el historial anterior. Quitar una regla vuelve al estado anterior
-  correspondiente; las exclusiones no borran datos del host ni revocan secretos.
-
-No se copian `~/.pi`, sesiones, extensiones, skills, tokens ni claves del host.
-Sin un perfil compartido, el estado es independiente **por ruta absoluta de proyecto
-y reglas de exclusión** y persiste en:
-
-```text
-~/.local/state/pi-sandbox/<sha256-de-la-identidad>/home/
-```
-
-Dentro, ese directorio es `/home/sandbox`; Pi usa `~/.pi/agent`. Dos ejecuciones
-sobre el mismo proyecto y con las mismas reglas comparten estado; proyectos distintos
-no. Mover un proyecto cambia su identidad. La versión Rust conserva el formato
-de identidad de la versión Python anterior: los logins y sesiones existentes se
-reutilizan sin copiarlos ni migrarlos. Para reiniciarlo, elimina su directorio de estado **desde el
-host y con las sesiones detenidas**. `--state-root` permite cambiar la ubicación,
-pero no puede estar dentro del proyecto ni contenerlo.
-
-Para pasar una API key explícitamente, sin ponerla en los argumentos:
-
-```bash
-read -rs -p 'API key: ' OPENAI_API_KEY; echo
-export OPENAI_API_KEY
-pi-sandbox --project /ruta/al/proyecto --network --env OPENAI_API_KEY
-unset OPENAI_API_KEY
-```
-
-**La variable y cualquier credencial guardada dentro del sandbox son accesibles
-para los agentes.** Este launcher protege el host, no oculta a Pi sus propias
-credenciales. Usa credenciales dedicadas, con límites, y revócalas si es necesario.
-`--env NAME` es una concesión explícita; no pases agentes SSH ni configuración
-sensible indiscriminadamente.
-
-Para otra distribución autónoma: `--pi-dir /ruta/al/directorio/que/contiene/pi`.
-Actualiza Pi desde el host: su instalación está montada en solo lectura.
-
-## Qué se permite
-
-| Recurso | Acceso |
-| --- | --- |
-| Proyecto elegido | Lectura y escritura, salvo rutas protegidas por exclusiones |
-| HOME privado de este proyecto y perfil | Lectura y escritura persistente |
-| Credenciales compartidas | Solo si eliges explícitamente `--auth-profile NOMBRE` |
-| `/tmp`, `/run` privados | Efímeros |
-| `/usr`, compatibilidad `/bin`/`lib`, instalación de Pi | Solo lectura |
-| Certificados del sistema y configuración mínima | Solo lectura |
-| HOME real, otros proyectos, `/etc` completo, `/sys` | No montados |
-| Agente SSH, D-Bus, Wayland/X11, socket Docker del host | No montados por el launcher |
-| Entorno del host y descriptores adicionales | No heredados, salvo variables explícitas |
-| Procesos del host | Ocultos mediante namespace PID y `/proc` propio |
-| Red | Bloqueada por defecto; `--network` comparte la del host |
-
-Se eliminan capabilities, se bloquean nuevos user namespaces, se crea una sesión
-separada de terminal y se termina el sandbox si desaparece su proceso padre.
-Si falla Bubblewrap, **no hay fallback a ejecutar Pi fuera del sandbox**.
-`PI_OFFLINE` solo reduce actividad automática de Pi: el bloqueo real de red viene
-del namespace de red.
-
-Cuando stdin y stdout son terminales, el launcher permanece como intermediario
-con un pseudoterminal (PTY) propio para el sandbox. Transmite entrada/salida y
-propaga los cambios de filas/columnas, de modo que Pi se adapta al redimensionar
-la ventana sin compartir la terminal de control del shell del host. Al salir,
-restaura el modo de la terminal y devuelve el código de salida del proceso
-(128 + señal si terminó por una señal). Con pipes o redirecciones se mantiene
-la ejecución directa, sin PTY ni mezcla adicional de stdout/stderr.
-
-## Límites importantes
-
-- **`--network` NO es una allowlist del proveedor.** Permite Internet, LAN,
-  localhost y sockets Unix abstractos del namespace de red del host. Un agente
-  puede exfiltrar cualquier dato visible y acceder a servicios locales sin
-  autenticación. Una siguiente fase debería usar proxy/egress controlado desde
-  fuera del sandbox; configurar `HTTP_PROXY` por sí solo no obliga a usarlo.
-- Sin red, los proveedores remotos no funcionan. Es el modo conservador para
-  inspecciones y pruebas; para una sesión normal debes optar por `--network`.
-- El agente puede borrar o modificar **las rutas no excluidas del proyecto**,
-  `.git` incluido si no se excluye. Usa copias, commits o worktrees desechables.
-  Es preferible no poner secretos en el proyecto; si existen, exclúyelos antes de
-  arrancar. `.env`, claves, backups y archivos ocultos son visibles por defecto.
-- No selecciones una carpeta amplia como proyecto. Evita sockets del host,
-  hardlinks a archivos externos y submontajes sensibles dentro del proyecto:
-  un bind mount no sanea su contenido. Los symlinks a rutas externas no montadas
-  no permiten escapar, pero los hardlinks ya son el mismo archivo.
-- El kernel y los binarios del sistema siguen siendo compartidos. No es una VM,
-  no hay perfil seccomp adicional ni cuotas de CPU/RAM/disco; un proceso hostil
-  todavía puede agotar recursos o explotar vulnerabilidades del kernel.
-- La entrada/salida sigue conectada al host (mediante un PTY propio en modo
-  interactivo). La sesión separada reduce riesgos clásicos de inyección de
-  terminal, pero no filtra secuencias de escape, portapapeles OSC ni contenido
-  malicioso mostrado por la aplicación. En modo interactivo stdout y stderr
-  comparten el PTY.
-- La configuración/extensiones del proyecto y el estado privado pueden ejecutar
-  código **dentro** del sandbox y persistir entre sesiones. No ejecutes ese estado
-  ni los scripts producidos por el agente fuera del sandbox sin revisarlos.
-
-### Mantener el launcher fuera del alcance del agente
-
-Si lanzas Pi sobre **este repositorio**, podrá editar su código, scripts, pruebas
-y binarios generados. Compilar o ejecutar después una copia modificada desde el
-host sería una vía de compromiso.
-Para uso habitual, copia una versión revisada a una ruta de confianza fuera de los
-proyectos expuestos, por ejemplo:
-
-```bash
-install -Dm755 target/release/pi-sandbox "$HOME/.local/bin/pi-sandbox"
-cd /ruta/al/proyecto
-pi-sandbox --network
-```
-
-No se realiza esta instalación automáticamente. No reutilices un launcher que un
-agente haya podido modificar sin revisarlo.
-
-## Pruebas reales
-
-```bash
+```sh
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 
-# Ejecutar la misma suite de integración contra el binario estático distribuible
+# Run integration tests against the distributable static binary
 PI_SANDBOX_TEST_BIN="$PWD/dist/pi-sandbox-x86_64-unknown-linux-musl/pi-sandbox" \
   cargo test --locked --tests
 ```
 
-Todas las pruebas están escritas en Rust; usan shells del sistema para las sondas
-internas. No requieren Python, credenciales ni llamadas al proveedor. Comprueban escritura
-en el proyecto, persistencia y separación del HOME, enlaces externos inaccesibles,
-entorno y FDs limpios, procesos ocultos, montajes de solo lectura, red bloqueada
-frente a un servidor local, red explícita, bloqueo de namespaces anidados, códigos
-de salida y arranque del binario real de Pi. También verifican la suma de
-exclusiones CLI/archivo, los globs, la escritura persistente en rutas permitidas,
-los aliases por symlink/hardlink, los renombrados de padres, las reglas inválidas
-y la separación de estado por exclusiones. Se comprueban los perfiles compartidos,
-la separación del resto del HOME y los bloqueos del archivo de credenciales usando
-Pi real, sin llamar a ningún proveedor. Se comprueba también la compatibilidad
-del estado con el launcher anterior y la ausencia de fallback si Bubblewrap falla.
-Necesitan un host Linux donde Bubblewrap funcione y Pi esté instalado; no se omiten
-silenciosamente si el aislamiento falla.
+Tests are written in Rust and use system shells for probes. They require no Python, credentials, or provider calls. Integration tests require Linux, working Bubblewrap, and standalone Pi; isolation failures are not silently skipped.
 
-## Próximas fases
-
-1. Red de salida restringida desde fuera del sandbox y credenciales en un gateway.
-2. Límites de recursos mediante cgroups/systemd y/o un perfil seccomp probado.
-3. Backend Docker con imagen de herramientas reproducible, usuario no root,
-   sin socket Docker montado y las mismas pruebas de aislamiento.
+Coverage includes project writes, home persistence and separation, external links, environment and file-descriptor cleanup, process isolation, read-only mounts, network isolation and opt-in access, nested namespace restrictions, terminal behavior, exit codes, and real Pi startup. Tests also cover exclusion rules and aliases, state separation and compatibility, shared authentication profiles and credential locking, and refusal to fall back when Bubblewrap fails.
